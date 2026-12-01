@@ -159,7 +159,7 @@ impl<T: Debug + Clone> Grid<T> {
         (self.height, self.width)
     }
 
-    pub fn sub_grid(&self, height: usize, width: usize) -> SubGrid<T> {
+    pub fn sub_grid<'a>(&'a self, height: usize, width: usize) -> SubGrid<'a, T> {
         SubGrid {
             grid: self,
             height,
@@ -838,8 +838,8 @@ impl<T: Debug + Clone + Obstructs> Grid<T> {
     ) -> HashMap<(Position, Position), Vec<Vec<Position>>> {
         self.iter_positions()
             .filter(|pos| !self[*pos].obstructs())
-            .tuple_combinations()
-            .fold(HashMap::new(), |mut map, (a, b)| {
+            .array_combinations()
+            .fold(HashMap::new(), |mut map, [a, b]| {
                 if let Some((solutions, _)) = self.astar_bag::<D>(&a, &b) {
                     let mut forwards = vec![];
                     let mut backwards = vec![];
