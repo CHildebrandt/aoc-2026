@@ -27,14 +27,41 @@ fn part1(input: &str) -> String {
 }
 
 fn part2(input: &str) -> String {
-    String::new()
+    let x = input
+        .lines()
+        .map(|line| line.split(' ').last().unwrap())
+        .collect::<Vec<_>>();
+    let seed = x[0];
+    let start = x[1].parse::<usize>().unwrap() + 100000000000000;
+    let length = x[2].parse::<usize>().unwrap();
+    (start - 1..start + length - 1)
+        .map(|requested_index| {
+            let mut p = requested_index;
+
+            while p >= seed.len() {
+                let q = p - seed.len();
+                let discriminant = 8 * q + 1;
+                let mut k = (discriminant.isqrt() - 1) / 2 + 1;
+                while k * (k - 1) / 2 > q {
+                    k -= 1;
+                }
+                while k * (k + 1) / 2 <= q {
+                    k += 1;
+                }
+                let i = q - k * (k - 1) / 2;
+                p = 2 * k - 2 - i;
+            }
+            p
+        })
+        .map(|n| seed.chars().nth(n).unwrap())
+        .collect()
 }
 
 fn main() {
     part1_test!(String::from("dceacbed"));
     part1_answer!(String::from("kqrbhfpvqrpfkqrb"));
-    // part2_test!(String::from("edebcaac"));
-    //     part2_answer!(0);
+    part2_test!(String::from("edebcaac"));
+    part2_answer!(String::from("bhffprqvpbhqkfqv"));
 }
 
 #[test]
