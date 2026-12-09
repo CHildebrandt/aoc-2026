@@ -252,6 +252,10 @@ impl<T: Debug + Clone> Grid<T> {
         GridIter::new(self)
     }
 
+    pub fn iter_mut(&mut self) -> GridIterMut<'_, T> {
+        GridIterMut::new(self)
+    }
+
     pub fn iter_positions(&self) -> PositionIter<'_, T> {
         PositionIter::new(self)
     }
@@ -358,7 +362,7 @@ impl<T: Debug + Clone> Grid<T> {
         groups
     }
 
-    fn neighbor_iter<'a, D: Direction>(&self, pos: &'a Position) -> NeighborIter<'_, 'a, T, D> {
+    pub fn neighbor_iter<'a, D: Direction>(&self, pos: &'a Position) -> NeighborIter<'_, 'a, T, D> {
         NeighborIter::new(self, pos)
     }
 
@@ -526,6 +530,33 @@ impl<'a, T: Debug + Clone> Iterator for GridIter<'a, T> {
         let pos = self.grid.index_to_pos(self.i);
         self.i += 1;
         next.map(|t| (pos, t))
+    }
+}
+
+pub struct GridIterMut<'a, T: Debug + Clone> {
+    data: std::slice::IterMut<'a, T>,
+    width: usize,
+    i: usize,
+}
+
+impl<'a, T: Debug + Clone> GridIterMut<'a, T> {
+    pub fn new(grid: &'a mut Grid<T>) -> Self {
+        Self {
+            data: grid.data.iter_mut(),
+            width: grid.width,
+            i: 0,
+        }
+    }
+}
+
+impl<'a, T: Debug + Clone> Iterator for GridIterMut<'a, T> {
+    type Item = (Position, &'a mut T);
+
+    fn next(&mut self) -> Option<Self::Item> {
+        let item = self.data.next()?;
+        let pos = (self.i / self.width, self.i % self.width);
+        self.i += 1;
+        Some((pos, item))
     }
 }
 
