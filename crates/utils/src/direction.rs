@@ -89,6 +89,15 @@ impl CardinalDirection {
             Self::West => other == &Self::South,
         }
     }
+
+    pub fn rotate_180(&self) -> Self {
+        match self {
+            Self::North => Self::South,
+            Self::South => Self::North,
+            Self::East => Self::West,
+            Self::West => Self::East,
+        }
+    }
 }
 
 impl std::fmt::Display for CardinalDirection {
