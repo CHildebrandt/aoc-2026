@@ -98,6 +98,17 @@ impl CardinalDirection {
             Self::West => Self::East,
         }
     }
+
+    pub fn pairs() -> [(Self, Self); 6] {
+        [
+            (CardinalDirection::North, CardinalDirection::East),
+            (CardinalDirection::North, CardinalDirection::South),
+            (CardinalDirection::North, CardinalDirection::West),
+            (CardinalDirection::East, CardinalDirection::South),
+            (CardinalDirection::East, CardinalDirection::West),
+            (CardinalDirection::South, CardinalDirection::West),
+        ]
+    }
 }
 
 impl std::fmt::Display for CardinalDirection {

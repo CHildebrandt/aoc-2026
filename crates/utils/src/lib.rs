@@ -13,6 +13,11 @@ pub fn split_double_newline_once(input: &str) -> (&str, &str) {
     (v[0], v[1])
 }
 
+pub fn split_triple_newline(input: &str) -> Vec<&str> {
+    let re = regex::Regex::new(r"\r?\n\r?\n\r?\n").unwrap();
+    re.split(input).collect()
+}
+
 /// Extracts the last digit of a number
 /// # Examples
 /// ```
@@ -43,7 +48,7 @@ fn answer<T: PartialEq + Debug>(
     part: u8,
     day: &str,
 ) {
-    use std::io::{stderr, Write};
+    use std::io::{Write, stderr};
 
     let time = std::time::Instant::now();
     let result = get();

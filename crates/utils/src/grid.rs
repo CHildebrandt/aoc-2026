@@ -236,13 +236,14 @@ impl<T: Debug + Clone> Grid<T> {
         }
     }
 
-    pub fn get_col(&self, x: usize) -> Option<Vec<T>> {
+    pub fn get_col(&self, x: usize) -> Option<Col<'_, T>> {
         if x < self.width {
-            Some(
-                (0..self.height)
-                    .map(|y| self.data[y * self.width + x].clone())
-                    .collect(),
-            )
+            Some(Col {
+                grid: self,
+                x,
+                row: 0,
+                end: self.height,
+            })
         } else {
             None
         }
@@ -484,6 +485,31 @@ impl<T: Debug + Clone + Eq + Hash> Grid<T> {
     }
 }
 
+impl<T: Debug + Clone> Grid<Grid<T>> {
+    pub fn flatten(&self) -> Grid<T> {
+        let mut data = Vec::with_capacity(self.data.len() * self.data[0].data.len());
+        let h = self.data[0].height;
+        let w = self.data[0].width;
+        for outer_row in 0..self.height {
+            for inner_row in 0..h {
+                for outer_col in 0..self.width {
+                    let grid_index = outer_row * self.width + outer_col;
+                    for inner_col in 0..w {
+                        data.push(self.data[grid_index].data[w * inner_row + inner_col].clone());
+                    }
+                }
+            }
+        }
+        let height = self.height * h;
+        let width = self.width * w;
+        Grid {
+            data,
+            height,
+            width,
+        }
+    }
+}
+
 #[derive(Debug, Clone)]
 pub struct PositionIter<'a, T: Debug + Clone> {
     grid: &'a Grid<T>,
@@ -581,6 +607,90 @@ impl<'a, T: Debug + Clone> Iterator for RowIter<'a, T> {
     }
 }
 
+#[derive(Debug)]
+pub struct Col<'a, T: Debug + Clone> {
+    grid: &'a Grid<T>,
+    x: usize,
+    row: usize,
+    end: usize,
+}
+
+impl<'a, T: Debug + Clone> Clone for Col<'a, T> {
+    fn clone(&self) -> Self {
+        *self
+    }
+}
+
+impl<'a, T: Debug + Clone> Copy for Col<'a, T> {}
+
+impl<'a, T: Debug + Clone> Col<'a, T> {
+    pub fn len(&self) -> usize {
+        self.end - self.row
+    }
+
+    pub fn is_empty(&self) -> bool {
+        self.row >= self.end
+    }
+
+    pub fn get(self, y: usize) -> Option<&'a T> {
+        if y < self.len() {
+            Some(&self.grid[(self.row + y, self.x)])
+        } else {
+            None
+        }
+    }
+
+    pub fn iter(&self) -> Col<'a, T> {
+        *self
+    }
+}
+
+impl<'a, T: Debug + Clone> Index<usize> for Col<'a, T> {
+    type Output = T;
+
+    fn index(&self, index: usize) -> &Self::Output {
+        assert!(
+            index < self.len(),
+            "index out of bounds: the len is {} but the index is {}",
+            self.len(),
+            index
+        );
+        &self.grid[(self.row + index, self.x)]
+    }
+}
+
+impl<'a, T: Debug + Clone> Iterator for Col<'a, T> {
+    type Item = &'a T;
+
+    fn next(&mut self) -> Option<Self::Item> {
+        if self.row < self.end {
+            let item = &self.grid[(self.row, self.x)];
+            self.row += 1;
+            Some(item)
+        } else {
+            None
+        }
+    }
+
+    fn size_hint(&self) -> (usize, Option<usize>) {
+        let remaining = self.end - self.row;
+        (remaining, Some(remaining))
+    }
+}
+
+impl<'a, T: Debug + Clone> DoubleEndedIterator for Col<'a, T> {
+    fn next_back(&mut self) -> Option<Self::Item> {
+        if self.row < self.end {
+            self.end -= 1;
+            Some(&self.grid[(self.end, self.x)])
+        } else {
+            None
+        }
+    }
+}
+
+impl<'a, T: Debug + Clone> ExactSizeIterator for Col<'a, T> {}
+
 pub struct ColIter<'a, T: Debug + Clone> {
     grid: &'a Grid<T>,
     i: usize,
@@ -593,7 +703,7 @@ impl<'a, T: Debug + Clone> ColIter<'a, T> {
 }
 
 impl<'a, T: Debug + Clone> Iterator for ColIter<'a, T> {
-    type Item = Vec<T>; // TODO: &[T]
+    type Item = Col<'a, T>;
 
     fn next(&mut self) -> Option<Self::Item> {
         let next = self.grid.get_col(self.i);
@@ -885,5 +995,37 @@ impl<T: Debug + Clone + Obstructs> Grid<T> {
                 }
                 map
             })
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn get_col_and_iter_cols() {
+        let grid = Grid::from_str("123\n456", |c| c);
+
+        let cols: Vec<Vec<char>> = grid.iter_cols().map(|col| col.copied().collect()).collect();
+        assert_eq!(cols, vec![vec!['1', '4'], vec!['2', '5'], vec!['3', '6']]);
+
+        let mut col = grid.get_col(1).unwrap();
+        assert_eq!(col.len(), 2);
+        assert!(!col.is_empty());
+        assert_eq!(col[0], '2');
+        assert_eq!(col.get(1), Some(&'5'));
+        assert_eq!(col.get(2), None);
+        assert_eq!(
+            col.iter().rev().copied().collect::<Vec<_>>(),
+            vec!['5', '2']
+        );
+        assert_eq!(col.next(), Some(&'2'));
+        assert_eq!(col.len(), 1);
+        assert_eq!(col[0], '5');
+        assert_eq!(col.next(), Some(&'5'));
+        assert!(col.is_empty());
+        assert_eq!(col.next(), None);
+
+        assert!(grid.get_col(3).is_none());
     }
 }
