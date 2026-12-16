@@ -1,8 +1,9 @@
 use itertools::Itertools;
 use std::cmp::Ordering;
+use strum::VariantArray;
 use utils::*;
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, VariantArray)]
 enum Waypoint {
     Red,
     Orange,
@@ -13,21 +14,12 @@ enum Waypoint {
 }
 
 impl Waypoint {
-    const ALL: &'static [Waypoint] = &[
-        Waypoint::Red,
-        Waypoint::Orange,
-        Waypoint::Yellow,
-        Waypoint::Green,
-        Waypoint::Blue,
-        Waypoint::Violet,
-    ];
-
     fn distance(&self, other: &Waypoint) -> usize {
         let self_index = *self as usize;
         let other_index = *other as usize;
         match self_index.cmp(&other_index) {
-            Ordering::Equal => Self::ALL.len(),
-            Ordering::Greater => Self::ALL.len() - (self_index - other_index),
+            Ordering::Equal => Self::VARIANTS.len(),
+            Ordering::Greater => Self::VARIANTS.len() - (self_index - other_index),
             Ordering::Less => other_index - self_index,
         }
     }

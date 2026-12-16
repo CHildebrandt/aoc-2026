@@ -1,7 +1,8 @@
 use std::{collections::HashMap, fmt::Display};
 
+use itertools::Itertools;
 use utils::{
-    direction::{CardinalDirection, Direction},
+    direction::{CardinalConnection, CardinalDirection},
     grid::{Grid, Obstructs, Position},
     *,
 };
@@ -18,7 +19,7 @@ impl Display for Cell {
             Cell::Wall => '#',
             Cell::Space => '.',
         };
-        write!(f, "{x}")
+        write!(f, "{}", x)
     }
 }
 
@@ -34,65 +35,6 @@ impl From<char> for Cell {
             '#' => Cell::Wall,
             _ => Cell::Space,
         }
-    }
-}
-
-struct OptimalMundaneTraversal {
-    start: CardinalDirection,
-    end: CardinalDirection,
-    solution: Vec<Position>,
-}
-
-struct RoomConnections {
-    top_to_right: Option<Vec<Position>>,
-    top_to_bottom: Option<Vec<Position>>,
-    top_to_left: Option<Vec<Position>>,
-    right_to_bottom: Option<Vec<Position>>,
-    right_to_left: Option<Vec<Position>>,
-    bottom_to_left: Option<Vec<Position>>,
-}
-
-impl RoomConnections {
-    fn traversal_length(&self, from: CardinalDirection, to: CardinalDirection) -> Option<usize> {
-        match (from, to) {
-            (CardinalDirection::North, CardinalDirection::East)
-            | (CardinalDirection::East, CardinalDirection::North) => {
-                self.top_to_right.as_ref().map(|x| x.len())
-            }
-            (CardinalDirection::North, CardinalDirection::South)
-            | (CardinalDirection::South, CardinalDirection::North) => {
-                self.top_to_bottom.as_ref().map(|x| x.len())
-            }
-            (CardinalDirection::North, CardinalDirection::West)
-            | (CardinalDirection::West, CardinalDirection::North) => {
-                self.top_to_left.as_ref().map(|x| x.len())
-            }
-            (CardinalDirection::East, CardinalDirection::South)
-            | (CardinalDirection::South, CardinalDirection::East) => {
-                self.right_to_bottom.as_ref().map(|x| x.len())
-            }
-            (CardinalDirection::East, CardinalDirection::West)
-            | (CardinalDirection::West, CardinalDirection::East) => {
-                self.right_to_left.as_ref().map(|x| x.len())
-            }
-            (CardinalDirection::South, CardinalDirection::West)
-            | (CardinalDirection::West, CardinalDirection::South) => {
-                self.bottom_to_left.as_ref().map(|x| x.len())
-            }
-            _ => None,
-        }
-    }
-
-    fn scores(&self) -> HashMap<(CardinalDirection, CardinalDirection), usize> {
-        CardinalDirection::pairs()
-            .into_iter()
-            .fold(HashMap::new(), |mut acc, (a, b)| {
-                if let Some(len) = self.traversal_length(a, b) {
-                    acc.insert((a, b), len - 1);
-                    acc.insert((b, a), len - 1);
-                }
-                acc
-            })
     }
 }
 
@@ -115,108 +57,45 @@ impl Room {
         ]
     }
 
-    fn entrance_pairs(
+    pub fn entrance_combinations(
         &self,
-    ) -> [((CardinalDirection, Position), (CardinalDirection, Position)); 6] {
-        let [t, r, b, l] = self.entrances();
-        [(t, r), (t, b), (t, l), (r, b), (r, l), (b, l)]
+    ) -> impl IntoIterator<Item = (CardinalConnection, Position, Position)> {
+        self.entrances()
+            .into_iter()
+            .array_combinations()
+            .into_iter()
+            .filter_map(|[a, b]| Some((CardinalConnection::try_from((a.0, b.0)).ok()?, a.1, b.1)))
     }
 
-    fn iter_best_mundane_traversals(&self) -> impl Iterator<Item = OptimalMundaneTraversal> {
-        let [t, r, b, l] = self.entrances();
-        [(t, r), (t, b), (t, l), (r, b), (r, l), (b, l)]
-            .into_iter()
-            .filter_map(|((start_side, start), (end_side, end))| {
+    pub fn room_connections(&self) -> HashMap<CardinalConnection, usize> {
+        HashMap::from_iter(self.entrance_combinations().into_iter().filter_map(
+            |(connection, start, end)| {
                 self.mundane_grid
                     .astar_cardinal(&start, &end)
-                    .map(|solution| OptimalMundaneTraversal {
-                        start: start_side,
-                        end: end_side,
-                        solution: solution.0,
-                    })
-            })
-    }
-
-    fn room_connections(&self) -> RoomConnections {
-        let mut top_to_right = None;
-        let mut top_to_bottom = None;
-        let mut top_to_left = None;
-        let mut right_to_bottom = None;
-        let mut right_to_left = None;
-        let mut bottom_to_left = None;
-        for traversal in self.iter_best_mundane_traversals() {
-            match (traversal.start, traversal.end) {
-                (CardinalDirection::North, CardinalDirection::East) => {
-                    top_to_right = Some(traversal.solution)
-                }
-                (CardinalDirection::North, CardinalDirection::South) => {
-                    top_to_bottom = Some(traversal.solution)
-                }
-                (CardinalDirection::North, CardinalDirection::West) => {
-                    top_to_left = Some(traversal.solution)
-                }
-                (CardinalDirection::East, CardinalDirection::South) => {
-                    right_to_bottom = Some(traversal.solution)
-                }
-                (CardinalDirection::East, CardinalDirection::West) => {
-                    right_to_left = Some(traversal.solution)
-                }
-                (CardinalDirection::South, CardinalDirection::West) => {
-                    bottom_to_left = Some(traversal.solution)
-                }
-                _ => {}
-            }
-        }
-        RoomConnections {
-            top_to_right,
-            top_to_bottom,
-            top_to_left,
-            right_to_bottom,
-            right_to_left,
-            bottom_to_left,
-        }
-    }
-}
-
-fn step_pos(
-    pos: Position,
-    side: CardinalDirection,
-    height: usize,
-    width: usize,
-) -> Option<Position> {
-    let (r, c) = pos;
-    match side {
-        CardinalDirection::North if r > 0 => Some((r - 1, c)),
-        CardinalDirection::East if c + 1 < width => Some((r, c + 1)),
-        CardinalDirection::South if r + 1 < height => Some((r + 1, c)),
-        CardinalDirection::West if c > 0 => Some((r, c - 1)),
-        _ => None,
+                    .map(|solution| (connection, solution.1))
+            },
+        ))
     }
 }
 
 fn shortest_recursive_distance(
     grid: &Grid<char>,
-    prev_scores: &HashMap<char, HashMap<(CardinalDirection, CardinalDirection), usize>>,
+    prev_scores: &HashMap<char, HashMap<CardinalConnection, usize>>,
     start: (CardinalDirection, Position),
     goal: (CardinalDirection, Position),
 ) -> Option<usize> {
-    let h = grid.height();
-    let w = grid.width();
-
     pathfinding::prelude::dijkstra(
         &start,
         |&(side, pos)| {
             let mut next = Vec::new();
             if let Some(room_scores) = prev_scores.get(&grid[pos]) {
-                for &next_side in CardinalDirection::all() {
-                    if next_side != side {
-                        if let Some(&traversal_cost) = room_scores.get(&(side, next_side)) {
-                            next.push(((next_side, pos), traversal_cost));
-                        }
+                for connection in CardinalConnection::possible(side) {
+                    if let Some(&traversal_cost) = room_scores.get(&connection) {
+                        next.push(((connection.other_side(side).unwrap(), pos), traversal_cost));
                     }
                 }
             }
-            if let Some(next_pos) = step_pos(pos, side, h, w) {
+            if let Some(next_pos) = grid.step_pos(side, pos) {
                 next.push(((side.rotate_180(), next_pos), 1));
             }
             next
@@ -240,19 +119,21 @@ fn part1(input: &str) -> usize {
         .collect::<Vec<_>>();
     let mut scores = rooms
         .iter()
-        .map(|room| (room.id, room.room_connections().scores()))
+        .map(|room| (room.id, room.room_connections()))
         .collect::<HashMap<_, _>>();
 
     for _ in 0..9 {
         let mut next_scores = HashMap::new();
         for room in &rooms {
             let mut room_map = HashMap::new();
-            for (a, b) in room.entrance_pairs() {
-                if let Some(distance) =
-                    shortest_recursive_distance(&room.recursive_grid, &scores, a, b)
-                {
-                    room_map.insert((a.0, b.0), distance);
-                    room_map.insert((b.0, a.0), distance);
+            for (connection, a, b) in room.entrance_combinations() {
+                if let Some(distance) = shortest_recursive_distance(
+                    &room.recursive_grid,
+                    &scores,
+                    (connection.first(), a),
+                    (connection.second(), b),
+                ) {
+                    room_map.insert(connection, distance);
                 }
             }
             next_scores.insert(room.id, room_map);
@@ -262,7 +143,7 @@ fn part1(input: &str) -> usize {
     *scores
         .get(&'T')
         .unwrap()
-        .get(&(CardinalDirection::West, CardinalDirection::East))
+        .get(&CardinalConnection::Horizontal)
         .unwrap()
 }
 

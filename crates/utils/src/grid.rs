@@ -6,7 +6,6 @@ use std::borrow::Borrow;
 use std::collections::HashMap;
 use std::fmt::{Debug, Display};
 use std::hash::Hash;
-use std::marker::PhantomData;
 use std::ops::{Add, Div, Index, IndexMut, Mul, Sub};
 
 pub type Position = (usize, usize);
@@ -125,6 +124,13 @@ impl<T: Debug + Clone> Grid<T> {
             width,
             height,
         }
+    }
+
+    pub fn step_pos<D: Direction>(&self, dir: D, pos: Position) -> Option<Position> {
+        let v_pos = dir.dydx(1);
+        let v_pos = (pos.0 as isize + v_pos.0, pos.1 as isize + v_pos.1);
+        self.validate_position_virtual(v_pos)
+            .then(|| (v_pos.0 as usize, v_pos.1 as usize))
     }
 
     fn index_to_pos(&self, index: usize) -> Position {
@@ -369,7 +375,7 @@ impl<T: Debug + Clone> Grid<T> {
 
     fn neighbors<D: 'static + Direction>(&self, (y, x): Position) -> Vec<Position> {
         let mut neighbors = Vec::new();
-        for direction in D::all() {
+        for direction in D::iter() {
             let (dy, dx) = direction.dydx(1);
             let y = y as isize + dy;
             let x = x as isize + dx;
@@ -393,7 +399,7 @@ impl<T: Debug + Clone> Grid<T> {
         pos: PositionVirtual,
     ) -> Vec<PositionVirtual> {
         let mut neighbors = Vec::new();
-        for direction in D::all() {
+        for direction in D::iter() {
             let (dy, dx) = direction.dydx(1);
             let y = pos.0 + dy;
             let x = pos.1 + dx;
@@ -712,11 +718,10 @@ impl<'a, T: Debug + Clone> Iterator for ColIter<'a, T> {
     }
 }
 
-pub struct NeighborIter<'a, 'b, T: Debug + Clone, D: Direction> {
+pub struct NeighborIter<'a, 'b, T: Debug + Clone, D: Direction + 'static> {
     grid: &'a Grid<T>,
     pos: &'b Position,
-    i: usize,
-    __direction: PhantomData<D>,
+    iter: std::slice::Iter<'static, D>,
 }
 
 impl<'a, 'b, T: Debug + Clone, D: Direction> NeighborIter<'a, 'b, T, D> {
@@ -724,21 +729,19 @@ impl<'a, 'b, T: Debug + Clone, D: Direction> NeighborIter<'a, 'b, T, D> {
         Self {
             grid,
             pos,
-            i: 0,
-            __direction: PhantomData,
+            iter: D::all().iter(),
         }
     }
 }
 
 impl<'a, 'b, T: Debug + Clone, D: Direction + 'static> Iterator for NeighborIter<'a, 'b, T, D> {
-    type Item = (Position, &'a T);
+    type Item = (Position, &'a T, D);
 
     fn next(&mut self) -> Option<Self::Item> {
-        while let Some(dir) = D::all().get(self.i) {
-            self.i += 1;
+        while let Some(dir) = self.iter.next() {
             let pos = dir.add_unsigned(self.pos, 1);
             if let Some(t) = self.grid.get_virtual(pos) {
-                return Some(((pos.0 as usize, pos.1 as usize), t));
+                return Some(((pos.0 as usize, pos.1 as usize), t, *dir));
             }
         }
         None
@@ -892,16 +895,17 @@ impl<T: Debug + Clone + Obstructs> Grid<T> {
     pub fn neighbor_iter_unobstructed<'a, D: Direction + 'static>(
         &'a self,
         pos: &'a Position,
-    ) -> impl Iterator<Item = (Position, &'a T)> {
-        self.neighbor_iter::<D>(pos).filter(|(_, t)| !t.obstructs())
+    ) -> impl Iterator<Item = (Position, &'a T, D)> {
+        self.neighbor_iter::<D>(pos)
+            .filter(|(_, t, _)| !t.obstructs())
     }
 
     pub fn neighbor_iter_unobstructed_cardinal<'a>(
         &'a self,
         pos: &'a Position,
-    ) -> impl Iterator<Item = (Position, &'a T)> {
+    ) -> impl Iterator<Item = (Position, &'a T, CardinalDirection)> {
         self.neighbor_iter::<CardinalDirection>(pos)
-            .filter(|(_, t)| !t.obstructs())
+            .filter(|(_, t, _)| !t.obstructs())
     }
 
     pub fn astar<D: Direction + 'static>(
@@ -913,7 +917,7 @@ impl<T: Debug + Clone + Obstructs> Grid<T> {
             start,
             |pos| {
                 self.neighbor_iter_unobstructed::<D>(pos)
-                    .map(|(n, _)| (n, 1))
+                    .map(|(n, _, _)| (n, 1))
                     .collect::<Vec<_>>()
             },
             |pos| self.distance_cardinal(*pos, *end),
@@ -946,7 +950,7 @@ impl<T: Debug + Clone + Obstructs> Grid<T> {
             start,
             |pos| {
                 self.neighbor_iter_unobstructed::<D>(pos)
-                    .map(|(n, _)| (n, 1))
+                    .map(|(n, _, _)| (n, 1))
                     .collect::<Vec<_>>()
             },
             |pos| self.distance_cardinal(*pos, *end),

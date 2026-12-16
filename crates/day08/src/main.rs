@@ -1,17 +1,29 @@
 use utils::*;
 
-fn part1(input: &str) -> String {
+struct PasswordParams<'a> {
+    seed: &'a str,
+    start: usize,
+    length: usize,
+}
+
+fn parse<'a>(input: &'a str) -> PasswordParams<'a> {
     let x = input
         .lines()
         .map(|line| line.split(' ').last().unwrap())
         .collect::<Vec<_>>();
-    let seed = x[0];
-    let start = x[1].parse::<usize>().unwrap();
-    let length = x[2].parse::<usize>().unwrap();
-    let mut acc = seed.chars().collect::<String>();
+    PasswordParams {
+        seed: x[0],
+        start: x[1].parse::<usize>().unwrap(),
+        length: x[2].parse::<usize>().unwrap(),
+    }
+}
+
+fn part1(input: &str) -> String {
+    let params = parse(input);
+    let mut acc = params.seed.chars().collect::<String>();
     let mut n = 0;
     loop {
-        if start + length <= acc.len() - 1 {
+        if params.start + params.length <= acc.len() - 1 {
             break;
         }
         let slice = acc
@@ -23,23 +35,18 @@ fn part1(input: &str) -> String {
         acc.push_str(&slice);
         n += 1;
     }
-    acc[start - 1..start + length - 1].to_string()
+    acc[params.start - 1..params.start + params.length - 1].to_string()
 }
 
 fn part2(input: &str) -> String {
-    let x = input
-        .lines()
-        .map(|line| line.split(' ').last().unwrap())
-        .collect::<Vec<_>>();
-    let seed = x[0];
-    let start = x[1].parse::<usize>().unwrap() + 100000000000000;
-    let length = x[2].parse::<usize>().unwrap();
-    (start - 1..start + length - 1)
+    let mut params = parse(input);
+    params.start += 100000000000000;
+    (params.start - 1..params.start + params.length - 1)
         .map(|requested_index| {
             let mut p = requested_index;
 
-            while p >= seed.len() {
-                let q = p - seed.len();
+            while p >= params.seed.len() {
+                let q = p - params.seed.len();
                 let discriminant = 8 * q + 1;
                 let mut k = (discriminant.isqrt() - 1) / 2 + 1;
                 while k * (k - 1) / 2 > q {
@@ -53,7 +60,7 @@ fn part2(input: &str) -> String {
             }
             p
         })
-        .map(|n| seed.chars().nth(n).unwrap())
+        .map(|n| params.seed.chars().nth(n).unwrap())
         .collect()
 }
 

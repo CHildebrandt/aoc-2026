@@ -18,7 +18,7 @@ impl Button {
         match self {
             Button::A(a) if value == 0 => *a as usize,
             Button::A(a) if value > 999 => value,
-            Button::A(a) => format!("{}{}", value, a).parse().unwrap(),
+            Button::A(a) => value * 10 + *a as usize,
             Button::Mult(a) => {
                 let new_value = value * (*a as usize);
                 if new_value > 9999 { value } else { new_value }
@@ -30,6 +30,7 @@ impl Button {
                 s.parse().unwrap()
             }
             Button::Octal => {
+                0x77;
                 let s = format!("{:o}", value);
                 let new_value = s.parse().unwrap();
                 if new_value > 9999 { value } else { new_value }
@@ -66,9 +67,9 @@ impl From<&str> for Button {
 }
 
 fn part1(input: &str) -> usize {
-    let buttons = input.split(' ').map(Button::from);
+    let buttons = input.split(' ').map(Button::from).collect::<Vec<_>>();
     (1..=3)
-        .flat_map(|n| std::iter::repeat_n(buttons.clone(), n).multi_cartesian_product())
+        .flat_map(|n| std::iter::repeat_n(buttons.iter(), n).multi_cartesian_product())
         .map(|permutation| permutation.iter().fold(0, |acc, button| button.apply(acc)))
         .collect::<HashSet<_>>()
         .iter()

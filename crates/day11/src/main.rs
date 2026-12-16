@@ -1,4 +1,7 @@
-use utils::*;
+use utils::{
+    interval::{Interval, merge_intervals},
+    *,
+};
 
 enum Condition {
     MoreThan(isize),
@@ -42,30 +45,32 @@ impl Expression {
         self.eval_conditionless(value)
     }
 
-    fn eval_conditionless_rev_interval(&self, (lo, hi): (isize, isize)) -> (isize, isize) {
+    fn eval_conditionless_rev_interval(&self, interval: &Interval<isize>) -> Interval<isize> {
         match self {
-            Expression::Add(lhs, _) => (lo - *lhs, hi - *lhs),
-            Expression::Sub(lhs, _) => (*lhs - hi, *lhs - lo),
+            Expression::Add(lhs, _) => interval.shift_back(*lhs),
+            Expression::Sub(lhs, _) => interval.shift_back_rhs(*lhs),
         }
     }
 
     fn eval_rev_interval(
         &self,
-        (lo, hi): (isize, isize),
-    ) -> (Option<(isize, isize)>, Option<(isize, isize)>) {
-        let (candidate_lo, candidate_hi) = self.eval_conditionless_rev_interval((lo, hi));
+        interval: &Interval<isize>,
+    ) -> (Option<Interval<isize>>, Option<Interval<isize>>) {
+        let candidate = self.eval_conditionless_rev_interval(interval);
         match self.condition() {
-            None => (Some((candidate_lo, candidate_hi)), None),
+            None => (Some(candidate), None),
             Some(Condition::LessThan(x)) => {
-                let condtion_true = (candidate_lo <= candidate_hi.min(*x - 1))
-                    .then(|| (candidate_lo, candidate_hi.min(*x - 1)));
-                let condition_false = (lo.max(*x) <= hi).then(|| (lo.max(*x), hi));
+                let condtion_true = (candidate.start() <= candidate.last().min(&(*x - 1)))
+                    .then(|| Interval::new(*candidate.start(), (*candidate.last()).min(*x - 1)));
+                let condition_false = ((*interval.start()).max(*x) <= *interval.last())
+                    .then(|| Interval::new((*interval.start()).max(*x), *interval.last()));
                 (condtion_true, condition_false)
             }
             Some(Condition::MoreThan(x)) => {
-                let condition_true = (candidate_lo.max(*x + 1) <= candidate_hi)
-                    .then(|| (candidate_lo.max(*x + 1), candidate_hi));
-                let condition_false = (lo <= hi.min(*x)).then(|| (lo, hi.min(*x)));
+                let condition_true = ((*candidate.start()).max(*x + 1) <= *candidate.last())
+                    .then(|| Interval::new((*candidate.start()).max(*x + 1), *candidate.last()));
+                let condition_false = (*interval.start() <= *interval.last().min(x))
+                    .then(|| Interval::new(*interval.start(), *interval.last().min(x)));
                 (condition_true, condition_false)
             }
         }
@@ -101,34 +106,14 @@ fn part1(input: &str) -> isize {
         .fold(2026, |acc, expr| expr.eval(acc))
 }
 
-fn merge_intervals(mut intervals: Vec<(isize, isize)>) -> Vec<(isize, isize)> {
-    if intervals.is_empty() {
-        return intervals;
-    }
-    intervals.sort_unstable();
-    let mut merged = Vec::with_capacity(intervals.len());
-    let mut current = intervals[0];
-
-    for (lo, hi) in intervals.into_iter().skip(1) {
-        if lo.saturating_sub(1) <= current.1 {
-            current.1 = current.1.max(hi);
-        } else {
-            merged.push(current);
-            current = (lo, hi);
-        }
-    }
-    merged.push(current);
-    merged
-}
-
 fn part2(input: &str) -> usize {
     const ITEM_NUMBER: isize = 2026;
-    let mut curr = vec![(ITEM_NUMBER, ITEM_NUMBER)];
+    let mut curr = vec![Interval::new(ITEM_NUMBER, ITEM_NUMBER)];
 
     for expr in input.lines().map(Expression::from).rev() {
         let mut next = Vec::with_capacity(curr.len() * 2);
         for interval in curr {
-            let (a, b) = expr.eval_rev_interval(interval);
+            let (a, b) = expr.eval_rev_interval(&interval);
             if let Some(iv) = a {
                 next.push(iv);
             }
@@ -139,9 +124,7 @@ fn part2(input: &str) -> usize {
         curr = merge_intervals(next);
     }
 
-    curr.into_iter()
-        .map(|(lo, hi)| (hi - lo + 1) as usize)
-        .sum()
+    curr.into_iter().map(|interval| interval.len() + 1).sum()
 }
 
 fn main() {

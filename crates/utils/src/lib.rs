@@ -1,7 +1,9 @@
 use std::fmt::Debug;
 
 pub mod direction;
+pub mod graph;
 pub mod grid;
+pub mod interval;
 
 pub fn split_double_newline(input: &str) -> Vec<&str> {
     let re = regex::Regex::new(r"\r?\n\r?\n").unwrap();

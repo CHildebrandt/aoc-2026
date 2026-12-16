@@ -1,6 +1,6 @@
 use std::collections::HashSet;
 
-use itertools::Itertools;
+use itertools::iproduct;
 use utils::{grid::Grid, *};
 
 #[derive(Debug, Clone, PartialEq)]
@@ -47,21 +47,17 @@ fn part2(input: &str) -> usize {
         .iter_positions()
         .filter(|pos| grid.get(*pos).is_some_and(|x| x == &Cell::Tree))
         .collect::<HashSet<_>>();
-    tree_positions
-        .iter()
-        .permutations(2)
-        .filter(|pair| {
-            let pos1 = pair[0];
-            let pos2 = pair[1];
-            if pos2.0 >= pos1.0 || pos2.1 > pos1.1 {
+    iproduct!(&tree_positions, &tree_positions)
+        .filter(|&(a, b)| {
+            if b.0 >= a.0 || b.1 > a.1 {
                 false
             } else {
-                let dy = pos1.0 - pos2.0;
-                let dx = pos1.1 - pos2.1;
-                pos1.0 >= dx
-                    && pos2.0 >= dx
-                    && tree_positions.contains(&(pos1.0 - dx, pos1.1 + dy))
-                    && tree_positions.contains(&(pos2.0 - dx, pos2.1 + dy))
+                let dy = a.0 - b.0;
+                let dx = a.1 - b.1;
+                a.0 >= dx
+                    && b.0 >= dx
+                    && tree_positions.contains(&(a.0 - dx, a.1 + dy))
+                    && tree_positions.contains(&(b.0 - dx, b.1 + dy))
             }
         })
         .count()

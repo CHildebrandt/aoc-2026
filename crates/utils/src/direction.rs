@@ -2,7 +2,10 @@ use std::{cmp::Ordering, ops::Neg};
 
 pub type PositionVirtual = (isize, isize);
 
-pub trait Direction: Sized {
+pub trait Direction: Sized + Copy {
+    type All: AsRef<[Self]> + IntoIterator<Item = Self>;
+    const ALL: Self::All;
+
     fn dydx(&self, distance: usize) -> PositionVirtual;
     fn all() -> &'static [Self];
 
@@ -15,6 +18,10 @@ pub trait Direction: Sized {
         let (dy, dx) = self.dydx(distance);
         (pos.0 as isize + dy, pos.1 as isize + dx)
     }
+
+    fn iter() -> <<Self as Direction>::All as IntoIterator>::IntoIter {
+        Self::ALL.into_iter()
+    }
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
@@ -26,8 +33,16 @@ pub enum CardinalDirection {
 }
 
 impl Direction for CardinalDirection {
+    type All = [CardinalDirection; 4];
+    const ALL: Self::All = [
+        CardinalDirection::North,
+        CardinalDirection::East,
+        CardinalDirection::South,
+        CardinalDirection::West,
+    ];
+
     fn all() -> &'static [Self] {
-        &[Self::North, Self::South, Self::East, Self::West]
+        &Self::ALL
     }
 
     fn dydx(&self, distance: usize) -> PositionVirtual {
@@ -124,6 +139,135 @@ impl std::fmt::Display for CardinalDirection {
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub enum CardinalConnection {
+    Horizontal,
+    Vertical,
+    CornerNorthEast,
+    CornerNorthWest,
+    CornerSouthEast,
+    CornerSouthWest,
+}
+
+impl CardinalConnection {
+    pub const ALL: [Self; 6] = [
+        Self::Horizontal,
+        Self::Vertical,
+        Self::CornerNorthEast,
+        Self::CornerNorthWest,
+        Self::CornerSouthEast,
+        Self::CornerSouthWest,
+    ];
+
+    pub fn first(&self) -> CardinalDirection {
+        use CardinalConnection::*;
+        use CardinalDirection::*;
+        match self {
+            Vertical | CornerNorthEast | CornerNorthWest => North,
+            Horizontal | CornerSouthEast => East,
+            CornerSouthWest => South,
+        }
+    }
+
+    pub fn second(&self) -> CardinalDirection {
+        use CardinalConnection::*;
+        use CardinalDirection::*;
+        match self {
+            Horizontal | CornerNorthWest | CornerSouthWest => West,
+            Vertical | CornerSouthEast => South,
+            CornerNorthEast => East,
+        }
+    }
+
+    pub fn possible(dir: CardinalDirection) -> [CardinalConnection; 3] {
+        use CardinalConnection::*;
+        match dir {
+            CardinalDirection::North => [Vertical, CornerNorthEast, CornerNorthWest],
+            CardinalDirection::South => [Vertical, CornerSouthEast, CornerSouthWest],
+            CardinalDirection::East => [Horizontal, CornerNorthEast, CornerSouthEast],
+            CardinalDirection::West => [Horizontal, CornerNorthWest, CornerSouthWest],
+        }
+    }
+
+    pub fn has(&self, dir: CardinalDirection) -> bool {
+        use CardinalConnection::*;
+        use CardinalDirection::*;
+        match (self, dir) {
+            (Horizontal, East | West) => true,
+            (Vertical, North | South) => true,
+            (CornerNorthEast, North | East) => true,
+            (CornerNorthWest, North | West) => true,
+            (CornerSouthEast, South | East) => true,
+            (CornerSouthWest, South | West) => true,
+            _ => false,
+        }
+    }
+
+    pub fn other_side(&self, side: CardinalDirection) -> Option<CardinalDirection> {
+        use CardinalConnection::*;
+        use CardinalDirection::*;
+        match (self, side) {
+            (Horizontal, East) => Some(West),
+            (Horizontal, West) => Some(East),
+            (Vertical, North) => Some(South),
+            (Vertical, South) => Some(North),
+            (CornerNorthEast, North) => Some(East),
+            (CornerNorthEast, East) => Some(North),
+            (CornerNorthWest, North) => Some(West),
+            (CornerNorthWest, West) => Some(North),
+            (CornerSouthEast, South) => Some(East),
+            (CornerSouthEast, East) => Some(South),
+            (CornerSouthWest, South) => Some(West),
+            (CornerSouthWest, West) => Some(South),
+            _ => None,
+        }
+    }
+
+    pub fn from_neighbor_positions(
+        pos: (usize, usize),
+        first: (usize, usize),
+        second: (usize, usize),
+    ) -> Option<Self> {
+        let y = (first.0 as isize - pos.0 as isize) + (second.0 as isize - pos.0 as isize);
+        let x = (first.1 as isize - pos.1 as isize) + (second.1 as isize - pos.1 as isize);
+
+        match (y, x) {
+            (0, 0) if first.0 == pos.0 => Some(Self::Horizontal),
+            (0, 0) => Some(Self::Vertical),
+            (1, 1) => Some(Self::CornerSouthEast),
+            (1, -1) => Some(Self::CornerSouthWest),
+            (-1, 1) => Some(Self::CornerNorthEast),
+            (-1, -1) => Some(Self::CornerNorthWest),
+            _ => None,
+        }
+    }
+}
+
+impl TryFrom<[CardinalDirection; 2]> for CardinalConnection {
+    type Error = ();
+
+    fn try_from(value: [CardinalDirection; 2]) -> Result<Self, Self::Error> {
+        use CardinalDirection::*;
+        match value {
+            [North, East] | [East, North] => Ok(CardinalConnection::CornerNorthEast),
+            [North, South] | [South, North] => Ok(CardinalConnection::Vertical),
+            [North, West] | [West, North] => Ok(CardinalConnection::CornerNorthWest),
+            [East, South] | [South, East] => Ok(CardinalConnection::CornerSouthEast),
+            [East, West] | [West, East] => Ok(CardinalConnection::Horizontal),
+            [South, West] | [West, South] => Ok(CardinalConnection::CornerSouthWest),
+            _ => Err(()),
+        }
+    }
+}
+
+impl TryFrom<(CardinalDirection, CardinalDirection)> for CardinalConnection {
+    type Error = ();
+
+    fn try_from(value: (CardinalDirection, CardinalDirection)) -> Result<Self, Self::Error> {
+        Self::try_from([value.0, value.1])
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum OrdinalDirection {
     North,
     NorthEast,
@@ -136,17 +280,20 @@ pub enum OrdinalDirection {
 }
 
 impl Direction for OrdinalDirection {
+    type All = [Self; 8];
+    const ALL: Self::All = [
+        Self::North,
+        Self::NorthEast,
+        Self::East,
+        Self::SouthEast,
+        Self::South,
+        Self::SouthWest,
+        Self::West,
+        Self::NorthWest,
+    ];
+
     fn all() -> &'static [Self] {
-        &[
-            Self::North,
-            Self::NorthEast,
-            Self::East,
-            Self::SouthEast,
-            Self::South,
-            Self::SouthWest,
-            Self::West,
-            Self::NorthWest,
-        ]
+        &Self::ALL
     }
 
     fn dydx(&self, distance: usize) -> PositionVirtual {
